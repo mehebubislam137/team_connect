@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
-  BarChart3,
+  ClipboardList,
   FolderOpen,
   LayoutDashboard,
   LogOut,
   Menu,
-  MessageSquareText,
   Megaphone,
+  MessageSquareText,
   UserCircle,
   Users,
   X,
@@ -16,10 +16,10 @@ import { useAuth } from '../context/AuthContext'
 
 const navItems = [
   { label: 'Dashboard', to: '/', icon: LayoutDashboard },
+  { label: 'Tasks', to: '/tasks', icon: ClipboardList },
   { label: 'Team', to: '/team', icon: Users },
   { label: 'Chat', to: '/chat', icon: MessageSquareText },
   { label: 'Files', to: '/files', icon: FolderOpen },
-  { label: 'Tasks', to: '/tasks', icon: BarChart3 },
   { label: 'Announcements', to: '/announcements', icon: Megaphone },
   { label: 'Profile', to: '/profile', icon: UserCircle },
 ]
@@ -31,8 +31,11 @@ export default function Layout() {
 
   const handleLogout = async () => {
     await signOut()
-    navigate('/login')
+    navigate('/login', { replace: true })
   }
+
+  const displayName = user?.user_metadata?.full_name || user?.email || 'Team Member'
+  const roleLabel = user?.user_metadata?.role || 'Member'
 
   return (
     <div className="app-layout">
@@ -41,8 +44,9 @@ export default function Layout() {
           <div className="app-badge">TC</div>
           <div>
             <h2>TeamConnect</h2>
+            <p className="sidebar-subtitle">Ink &amp; Terracotta</p>
           </div>
-          <button type="button" className="close-mobile" onClick={() => setMobileOpen(false)}>
+          <button type="button" className="close-mobile" onClick={() => setMobileOpen(false)} aria-label="Close navigation">
             <X size={18} />
           </button>
         </div>
@@ -62,6 +66,11 @@ export default function Layout() {
           ))}
         </nav>
 
+        <div className="sidebar-user-card">
+          <strong>{displayName}</strong>
+          <span>{roleLabel}</span>
+        </div>
+
         <button type="button" className="logout-btn" onClick={handleLogout}>
           <LogOut size={18} />
           Logout
@@ -70,14 +79,23 @@ export default function Layout() {
 
       <div className="main-panel">
         <header className="main-header">
-          <button type="button" className="mobile-menu-btn" onClick={() => setMobileOpen(true)}>
-            <Menu size={20} />
-          </button>
+          <div className="header-left">
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation"
+            >
+              <Menu size={20} />
+            </button>
 
-          <div>
-            <p className="header-label">Welcome back</p>
-            <h1>{user?.user_metadata?.full_name || 'Team Member'}</h1>
+            <div>
+              <p className="header-label">TeamConnect Workspace</p>
+              <h1>{displayName}</h1>
+            </div>
           </div>
+
+          <span className="header-role-pill">{roleLabel}</span>
         </header>
 
         <main className="page-content">

@@ -1,70 +1,93 @@
 import { useMemo, useState } from 'react'
-import { demoTasks } from '../services/supabaseClient'
+import { ISSUE_PRIORITIES, ISSUE_STATUSES, getStatusMeta } from '../constants/teamConnect'
+import { useWorkspace } from '../context/WorkspaceContext'
 
-const statusFilterOptions = ['All', 'To Do', 'In Progress', 'Completed']
+const emptyForm = {
+  id: null,
+  title: '',
+  location: '',
+  description: '',
+  assigned_to: '',
+  priority: 'Medium',
+  status: 'Submitted',
+  due_date: '',
+}
 
 export default function TasksPage() {
-  const [tasks, setTasks] = useState(demoTasks)
+  const { issues, members, createIssue, updateIssue, deleteIssue } = useWorkspace()
   const [filter, setFilter] = useState('All')
-  const [form, setForm] = useState({
-    id: null,
-    title: '',
-    description: '',
-    assigned_to: '',
-    priority: 'Medium',
-    status: 'To Do',
-    due_date: '',
-  })
+  const [formError, setFormError] = useState('')
+  const [form, setForm] = useState(emptyForm)
 
-  const filteredTasks = useMemo(() => {
-    if (filter === 'All') return tasks
-    return tasks.filter((task) => task.status === filter)
-  }, [tasks, filter])
+  const statusCounts = useMemo(() => {
+    const counts = { All: issues.length }
+    for (const status of ISSUE_STATUSES) {
+      counts[status.key] = 0
+    }
+    for (const issue of issues) {
+      if (Object.prototype.hasOwnProperty.call(counts, issue.status)) {
+        counts[issue.status] += 1
+      }
+    }
+    return counts
+  }, [issues])
+
+  const filteredIssues = useMemo(() => {
+    if (filter === 'All') return issues
+    return issues.filter((issue) => issue.status === filter)
+  }, [issues, filter])
 
   const handleChange = (event) => {
     const { name, value } = event.target
     setForm((currentForm) => ({ ...currentForm, [name]: value }))
+    if (formError) setFormError('')
   }
 
   const handleSubmit = (event) => {
     event.preventDefault()
 
     if (!form.title.trim()) {
-      alert('Task title cannot be empty.')
+      setFormError('Task title cannot be empty.')
       return
     }
 
-    if (form.id) {
-      setTasks((currentTasks) =>
-        currentTasks.map((task) => (task.id === form.id ? { ...task, ...form } : task)),
-      )
-    } else {
-      setTasks((currentTasks) => [
-        {
-          ...form,
-          id: Date.now(),
-        },
-        ...currentTasks,
-      ])
+    const payload = {
+      title: form.title.trim(),
+      location: form.location.trim(),
+      description: form.description.trim(),
+      assigned_to: form.assigned_to.trim(),
+      priority: form.priority,
+      status: form.status,
+      due_date: form.due_date,
     }
 
+    if (form.id) {
+      updateIssue(form.id, payload)
+    } else {
+      createIssue(payload)
+    }
+
+    setForm(emptyForm)
+    setFormError('')
+  }
+
+  const handleEdit = (issue) => {
     setForm({
-      id: null,
-      title: '',
-      description: '',
-      assigned_to: '',
-      priority: 'Medium',
-      status: 'To Do',
-      due_date: '',
+      id: issue.id,
+      title: issue.title || '',
+      location: issue.location || '',
+      description: issue.description || '',
+      assigned_to: issue.assigned_to || '',
+      priority: issue.priority || 'Medium',
+      status: issue.status || 'Submitted',
+      due_date: issue.due_date || '',
     })
+    setFormError('')
   }
 
-  const handleEdit = (task) => {
-    setForm(task)
-  }
-
-  const handleDelete = (taskId) => {
-    setTasks((currentTasks) => currentTasks.filter((task) => task.id !== taskId))
+  const handleCancelEdit = () => {
+    setForm(emptyForm)
+    setFormError('')
   }
 
   return (
@@ -74,14 +97,23 @@ export default function TasksPage() {
       </div>
 
       <div className="filter-row">
-        {statusFilterOptions.map((option) => (
+        <button
+          type="button"
+          className={`filter-chip ${filter === 'All' ? 'active' : ''}`}
+          onClick={() => setFilter('All')}
+        >
+          All ({statusCounts.All})
+        </button>
+
+        {ISSUE_STATUSES.map((status) => (
           <button
-            key={option}
+            key={status.key}
             type="button"
-            className={`filter-chip ${filter === option ? 'active' : ''}`}
-            onClick={() => setFilter(option)}
+            className={`filter-chip ${filter === status.key ? 'active' : ''}`}
+            onClick={() => setFilter(status.key)}
           >
-            {option}
+            <span className="status-dot" style={{ background: status.color }} />
+            {status.label} ({statusCounts[status.key]})
           </button>
         ))}
       </div>
@@ -92,35 +124,74 @@ export default function TasksPage() {
 
           <label>
             Title
-            <input type="text" name="title" value={form.title} onChange={handleChange} />
+            <input
+              type="text"
+              name="title"
+              value={form.title}
+              onChange={handleChange}
+              placeholder="e.g., Fix authentication redirect"
+            />
+          </label>
+
+          <label>
+            Category / Location
+            <input
+              type="text"
+              name="location"
+              value={form.location}
+              onChange={handleChange}
+              placeholder="e.g., Frontend · Auth module"
+            />
           </label>
 
           <label>
             Description
-            <textarea name="description" value={form.description} onChange={handleChange} rows="3" />
+            <textarea
+              name="description"
+              value={form.description}
+              onChange={handleChange}
+              rows="3"
+              placeholder="Describe the work item and acceptance criteria"
+            />
           </label>
 
           <label>
             Assigned to
-            <input type="text" name="assigned_to" value={form.assigned_to} onChange={handleChange} />
+            <input
+              type="text"
+              name="assigned_to"
+              list="teamconnect-member-options"
+              value={form.assigned_to}
+              onChange={handleChange}
+              placeholder="Assignee name (optional)"
+            />
+            <datalist id="teamconnect-member-options">
+              {members.map((member) => (
+                <option key={member.id} value={member.full_name} />
+              ))}
+            </datalist>
           </label>
 
           <div className="double-field">
             <label>
               Priority
               <select name="priority" value={form.priority} onChange={handleChange}>
-                <option value="Low">Low</option>
-                <option value="Medium">Medium</option>
-                <option value="High">High</option>
+                {ISSUE_PRIORITIES.map((priority) => (
+                  <option key={priority} value={priority}>
+                    {priority}
+                  </option>
+                ))}
               </select>
             </label>
 
             <label>
               Status
               <select name="status" value={form.status} onChange={handleChange}>
-                <option value="To Do">To Do</option>
-                <option value="In Progress">In Progress</option>
-                <option value="Completed">Completed</option>
+                {ISSUE_STATUSES.map((status) => (
+                  <option key={status.key} value={status.key}>
+                    {status.label}
+                  </option>
+                ))}
               </select>
             </label>
           </div>
@@ -130,37 +201,89 @@ export default function TasksPage() {
             <input type="date" name="due_date" value={form.due_date} onChange={handleChange} />
           </label>
 
+          {formError ? <p className="form-error">{formError}</p> : null}
+
           <button type="submit" className="primary-btn full-width-btn">
             {form.id ? 'Update task' : 'Create task'}
           </button>
+
+          {form.id ? (
+            <button type="button" className="secondary-btn full-width-btn" onClick={handleCancelEdit}>
+              Cancel editing
+            </button>
+          ) : null}
         </form>
 
         <div className="panel-card tasks-list">
-          {filteredTasks.map((task) => (
-            <div key={task.id} className="task-card">
-              <div className="task-card-head">
-                <h4>{task.title}</h4>
-                <span className={`badge ${task.priority.toLowerCase()}`}>{task.priority}</span>
-              </div>
-
-              <p>{task.description}</p>
-
-              <div className="task-meta">
-                <span>Assigned: {task.assigned_to || 'Unassigned'}</span>
-                <span>Status: {task.status}</span>
-                <span>Due: {task.due_date || 'No date'}</span>
-              </div>
-
-              <div className="task-actions">
-                <button type="button" className="secondary-btn small-btn" onClick={() => handleEdit(task)}>
-                  Edit
-                </button>
-                <button type="button" className="danger-btn small-btn" onClick={() => handleDelete(task.id)}>
-                  Delete
-                </button>
-              </div>
+          {filteredIssues.length === 0 ? (
+            <div className="empty-state">
+              <strong>No tasks in this view</strong>
+              <span>
+                {issues.length === 0
+                  ? 'No tasks have been created yet. Use the form on the left to add your first task.'
+                  : `No tasks currently marked as "${filter}".`}
+              </span>
             </div>
-          ))}
+          ) : (
+            filteredIssues.map((issue) => {
+              const statusMeta = getStatusMeta(issue.status)
+
+              return (
+                <div
+                  key={issue.id}
+                  className="task-card"
+                  style={{ '--status-color': statusMeta.color }}
+                >
+                  <div className="task-card-head">
+                    <h4>{issue.title}</h4>
+                    <div className="badge-group">
+                      <span className={`status-pill ${statusMeta.className}`}>{statusMeta.label}</span>
+                      <span className={`badge ${issue.priority.toLowerCase()}`}>{issue.priority}</span>
+                    </div>
+                  </div>
+
+                  {issue.description ? <p>{issue.description}</p> : null}
+
+                  <div className="task-meta">
+                    {issue.location ? <span>Category: {issue.location}</span> : null}
+                    <span>Assigned: {issue.assigned_to || 'Unassigned'}</span>
+                    <span>Created by: {issue.created_by || 'Member'}</span>
+                    <span>Due: {issue.due_date || 'No date'}</span>
+                  </div>
+
+                  <div className="task-actions">
+                    <select
+                      aria-label={`Change status for ${issue.title}`}
+                      className="status-inline-select"
+                      value={issue.status}
+                      onChange={(event) =>
+                        updateIssue(issue.id, { status: event.target.value, title: issue.title })
+                      }
+                    >
+                      {ISSUE_STATUSES.map((status) => (
+                        <option key={status.key} value={status.key}>
+                          {status.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <div className="task-action-buttons">
+                      <button type="button" className="secondary-btn small-btn" onClick={() => handleEdit(issue)}>
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="danger-btn small-btn"
+                        onClick={() => deleteIssue(issue.id, issue.title)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            })
+          )}
         </div>
       </div>
     </div>

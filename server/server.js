@@ -21,16 +21,12 @@ const hasRealSupabaseConfig = Boolean(
 )
 const supabase = hasRealSupabaseConfig ? createClient(supabaseUrl, supabaseAnonKey) : null
 
-const demoDashboard = {
-  members: 8,
-  activeTasks: 5,
-  completedTasks: 12,
-  sharedFiles: 7,
-  recentActivity: [
-    'Prathamesh uploaded the project plan',
-    'Rahul completed the landing page mockup',
-    'Sneha updated the sprint checklist',
-  ],
+const emptyDashboard = {
+  members: 0,
+  activeIssues: 0,
+  resolvedIssues: 0,
+  sharedFiles: 0,
+  recentActivity: [],
 }
 
 app.get('/api/health', (req, res) => {
@@ -41,23 +37,33 @@ app.get('/api/health', (req, res) => {
   })
 })
 
-app.get('/api/dashboard', (req, res) => {
-  res.json(demoDashboard)
+app.get('/api/dashboard', async (req, res) => {
+  if (!supabase) {
+    return res.json(emptyDashboard)
+  }
+
+  const [{ count: membersCount }, { data: issues }, { count: filesCount }] = await Promise.all([
+    supabase.from('profiles').select('*', { count: 'exact', head: true }),
+    supabase.from('tasks').select('status'),
+    supabase.from('files').select('*', { count: 'exact', head: true }),
+  ])
+
+  const activeStatuses = new Set(['Submitted', 'Assigned', 'In Progress', 'Reopened'])
+  const activeIssues = (issues || []).filter((item) => activeStatuses.has(item.status)).length
+  const resolvedIssues = (issues || []).filter((item) => item.status === 'Resolved').length
+
+  res.json({
+    members: membersCount || 0,
+    activeIssues,
+    resolvedIssues,
+    sharedFiles: filesCount || 0,
+    recentActivity: [],
+  })
 })
 
 app.get('/api/tasks', async (req, res) => {
   if (!supabase) {
-    return res.json([
-      {
-        id: 1,
-        title: 'Landing page redesign',
-        description: 'Improve the homepage layout',
-        assigned_to: 'Rahul',
-        priority: 'High',
-        status: 'In Progress',
-        due_date: '2026-10-12',
-      },
-    ])
+    return res.json([])
   }
 
   const { data, error } = await supabase.from('tasks').select('*')
@@ -68,9 +74,7 @@ app.get('/api/tasks', async (req, res) => {
 
 app.get('/api/messages', async (req, res) => {
   if (!supabase) {
-    return res.json([
-      { id: 1, user_name: 'Prathamesh', message: 'Welcome to the team chat.', created_at: new Date().toISOString() },
-    ])
+    return res.json([])
   }
 
   const { data, error } = await supabase.from('messages').select('*')

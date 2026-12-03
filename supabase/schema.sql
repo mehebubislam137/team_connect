@@ -10,7 +10,7 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 
--- Messages posted by team members.
+-- Messages posted by authenticated team members.
 create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users(id) on delete set null,
@@ -28,18 +28,20 @@ create table if not exists public.files (
 );
 
 -- Shared work items for the team.
+-- Valid statuses: Submitted, Assigned, In Progress, Resolved, Rejected, Reopened.
 create table if not exists public.tasks (
   id uuid primary key default gen_random_uuid(),
   title text not null,
+  location text,
   description text,
   assigned_to text,
   priority text not null default 'Medium',
-  status text not null default 'To Do',
+  status text not null default 'Submitted',
   due_date date,
   created_at timestamptz not null default now()
 );
 
--- Updates visible to the team.
+-- Updates visible to authenticated team members.
 create table if not exists public.announcements (
   id uuid primary key default gen_random_uuid(),
   title text not null,

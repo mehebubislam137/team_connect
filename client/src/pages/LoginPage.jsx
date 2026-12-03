@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { LockKeyhole } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 export default function LoginPage() {
@@ -8,8 +9,15 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const { signIn } = useAuth()
+  const { user, signIn } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+
+  if (user) {
+    return <Navigate to="/" replace />
+  }
+
+  const redirectTarget = location.state?.from && location.state.from !== '/login' ? location.state.from : '/'
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -37,41 +45,61 @@ export default function LoginPage() {
     setLoading(false)
 
     if (signInError) {
-      setError('Invalid email or password.')
+      setError(signInError.message || 'Invalid email or password.')
       return
     }
 
-    navigate('/')
+    navigate(redirectTarget, { replace: true })
   }
 
   return (
     <div className="auth-page">
       <div className="auth-card">
-        <div className="auth-header">
-          <span className="eyebrow">Welcome back</span>
-          <h2>Login to TeamConnect</h2>
+        <div className="auth-brand-row">
+          <div className="app-badge">TC</div>
+          <div>
+            <span className="eyebrow">TeamConnect · Ink &amp; Terracotta</span>
+            <h2>Sign in to start working</h2>
+          </div>
+        </div>
+
+        <div className="auth-notice">
+          <LockKeyhole size={16} />
+          <span>Authentication is required before accessing tasks, files, or team chat.</span>
         </div>
 
         <form onSubmit={handleSubmit} className="auth-form">
           <label>
-            Email
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+            User Email
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
+            />
           </label>
 
           <label>
             Password
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" />
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter your password"
+              autoComplete="current-password"
+            />
           </label>
 
           {error ? <p className="form-error">{error}</p> : null}
 
           <button type="submit" className="primary-btn auth-btn" disabled={loading}>
-            {loading ? 'Logging in...' : 'Login'}
+            {loading ? 'Signing in...' : 'Login to TeamConnect'}
           </button>
         </form>
 
         <p className="switch-link">
-          Need an account? <Link to="/register">Create one</Link>
+          New to TeamConnect? <Link to="/register">Create an account</Link>
         </p>
       </div>
     </div>
